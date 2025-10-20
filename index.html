@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Код-Квест</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+    body {
+      margin: 0;
+      font-family: 'Press Start 2P', cursive;
+      background: linear-gradient(to bottom, #0f0c29, #302b63, #24243e);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      min-height: 100vh;
+      padding: 20px;
+      overflow-x: hidden;
+    }
+
+    .intro {
+      text-align: center;
+      margin-top: 50px;
+      animation: fadeInUp 1s ease-in;
+    }
+
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .hidden { display: none; }
+
+    .container {
+      max-width: 900px;
+      width: 100%;
+      background: rgba(0, 0, 0, 0.6);
+      border-radius: 15px;
+      box-shadow: 0 0 20px #0ff;
+      padding: 30px;
+      animation: fadeIn 1s ease-in;
+      margin-top: 40px;
+    }
+
+    .score-time {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      background: rgba(0,0,0,0.7);
+      padding: 15px;
+      border-radius: 10px;
+      font-size: 14px;
+      border: 2px solid #0ff;
+    }
+
+    .professor {
+      position: fixed;
+      bottom: 10px;
+      right: 10px;
+      background: #333;
+      border: 2px solid #0ff;
+      padding: 15px;
+      border-radius: 10px;
+      max-width: 250px;
+      font-family: monospace;
+      animation: fadeInUp 1s ease-in;
+    }
+
+    .level {
+      display: none;
+      animation: fadeIn 0.5s ease-in;
+      position: relative;
+    }
+
+    .visible {
+      display: block;
+      animation: levelEnter 0.6s ease-in-out;
+    }
+
+    @keyframes levelEnter {
+      from { opacity: 0; transform: scale(0.95); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    button {
+      background: #00ffd5;
+      border: none;
+      padding: 15px 25px;
+      font-size: 1rem;
+      margin-top: 20px;
+      border-radius: 10px;
+      cursor: pointer;
+      color: #000;
+      transition: 0.3s;
+      margin-right: 10px;
+    }
+
+    button:hover {
+      background: #00bfa5;
+    }
+
+    textarea {
+      width: 100%;
+      height: 200px;
+      background: #111;
+      color: #0f0;
+      border: 2px solid #0ff;
+      padding: 15px;
+      font-family: monospace;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    .hint {
+      background: #222;
+      padding: 10px;
+      margin-top: 10px;
+      border-left: 5px solid #00ffd5;
+    }
+
+    #toast {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #00ffd5;
+      color: #000;
+      padding: 15px 25px;
+      border-radius: 10px;
+      box-shadow: 0 0 15px #00ffd5;
+      display: none;
+      font-family: Arial, sans-serif;
+    }
+
+    .anim-icon {
+      position: absolute;
+      top: -30px;
+      right: -30px;
+      font-size: 2rem;
+      animation: floatIcon 2s infinite;
+    }
+
+    @keyframes floatIcon {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+  </style>
+</head>
+<body>
+  <div class="intro" id="intro">
+    <h1>🚀 Готовий до квесту?</h1>
+    <p>Введи назву своєї команди:</p>
+    <input type="text" id="teamName" placeholder="Назва команди" style="padding:10px; border-radius:8px; border:none; font-family:monospace;" />
+    <br><br>
+    <button onclick="startGame()">Почати гру</button>
+  </div>
+
+  <div class="score-time hidden" id="scorePanel">
+    ⏱️ Час: <span id="timer">0</span> с<br>
+    🧠 Бали: <span id="score">0</span>/10
+  </div>
+
+  <div class="container hidden" id="quest-container"></div>
+  <div class="professor hidden" id="professor">🧙‍♂️ Професор Скрипт: Готовий допомогти!</div>
+
+  <div id="toast"></div>
+
+  <script>
+    let currentLevel = 1;
+    let score = 0;
+    let time = 0;
+    let team = '';
+    const totalLevels = 6;
+
+    const professor = document.getElementById('professor');
+
+    const checks = {
+      1: val => /<h1>.*<\/h1>/i.test(val) && /<p>.*<\/p>/i.test(val),
+      2: val => /<img src=["']picture\.jpg["']/i.test(val),
+      3: val => /<p>.*<\/p>/i.test(val),
+      4: val => /<a href=["']https:\/\/google\.com["']>.*<\/a>/i.test(val),
+      5: val => /<strong>.*<\/strong>/i.test(val) || /<b>.*<\/b>/i.test(val),
+      6: val => /<em>.*<\/em>/i.test(val) || /<i>.*<\/i>/i.test(val)
+    };
+
+    const levels = [
+      ['🧩 Рівень 1', 'Зроби заголовок і абзац.', '💡 <code>&lt;h1&gt;</code> і <code>&lt;p&gt;</code>', '&lt;body&gt;\nЦе має бути головний заголовок\nПривіт!\n&lt;/body&gt;', '🔤'],
+      ['🖼️ Рівень 2', 'Поправ картинку.', '💡 <code>picture.jpg</code>', '&lt;img src="imag.jpg" alt="Зображення"&gt;', '🖼️'],
+      ['🧾 Рівень 3', 'Обгорни текст в абзац.', '💡 <code>&lt;p&gt;</code>', 'Це звичайний текст...', '🧾'],
+      ['🔗 Рівень 4', 'Виправ посилання.', '💡 <code>https://google.com</code>', '&lt;a href="wrong.com"&gt;Клікніть тут&lt;/a&gt;', '🔗'],
+      ['💪 Рівень 5', 'Зроби жирний текст.', '💡 <code>&lt;strong&gt;</code> або <code>&lt;b&gt;</code>', 'Цей текст має бути жирним.', '💪'],
+      ['🎨 Рівень 6', 'Курсив будь ласка.', '💡 <code>&lt;em&gt;</code> або <code>&lt;i&gt;</code>', 'І цей текст має бути курсивом.', '🎨']
+    ];
+
+    function startGame() {
+      team = document.getElementById('teamName').value.trim();
+      if (!team) return alert('Введи назву команди!');
+      document.getElementById('intro').classList.add('hidden');
+      document.getElementById('scorePanel').classList.remove('hidden');
+      document.getElementById('quest-container').classList.remove('hidden');
+      professor.classList.remove('hidden');
+      initLevels();
+      updateScore();
+      setInterval(() => {
+        time++;
+        document.getElementById('timer').innerText = time;
+      }, 1000);
+    }
+
+    function initLevels() {
+      const container = document.getElementById('quest-container');
+      levels.forEach((lvl, idx) => {
+        const [title, desc, hint, initCode, icon] = lvl;
+        const div = document.createElement('div');
+        div.className = 'level' + (idx === 0 ? ' visible' : '');
+        div.id = `level${idx+1}`;
+        div.innerHTML = `
+          <h2>${title}</h2>
+          <span class="anim-icon">${icon}</span>
+          <p>${desc}</p>
+          <div class="hint">${hint}</div>
+          <textarea id="code${idx+1}">${initCode}</textarea><br>
+          <button onclick="checkLevel(${idx+1})">✅ Готово</button>
+          <button onclick="skipLevel(${idx+1})">⏭️ Пропустити</button>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function updateScore() {
+      document.getElementById('score').innerText = score;
+    }
+
+    function showToast(text) {
+      const toast = document.getElementById('toast');
+      toast.innerText = text;
+      toast.style.display = 'block';
+      professor.innerText = '🧙‍♂️ Професор Скрипт: ' + text;
+      setTimeout(() => toast.style.display = 'none', 2500);
+    }
+
+    function nextLevel() {
+      document.getElementById(`level${currentLevel}`).classList.remove('visible');
+      currentLevel++;
+      if (currentLevel <= totalLevels) {
+        document.getElementById(`level${currentLevel}`).classList.add('visible');
+        professor.innerText = `🧙‍♂️ Професор Скрипт: Переходимо до рівня ${currentLevel}!`;
+      } else {
+        const container = document.getElementById('quest-container');
+        container.innerHTML = `
+          <h2>🏆 Квест завершено!</h2>
+          <p>Команда <strong>${team}</strong> завершила гру за <strong>${time}</strong> с.</p>
+          <p>Отримано: <strong>${score}</strong> з 10 балів</p>
+        `;
+        professor.innerText = `🧙‍♂️ Професор Скрипт: Молодці, команда ${team}! Ви справжні майстри!`;
+      }
+    }
+
+    function checkLevel(levelNum) {
+      const val = document.getElementById(`code${levelNum}`).value;
+      if (checks[levelNum](val)) {
+        score += Math.round(10 / totalLevels);
+        updateScore();
+        showToast(`✅ Рівень ${levelNum} пройдено!`);
+        nextLevel();
+      } else {
+        showToast('❌ Щось не так. Перевір код.');
+      }
+    }
+
+    function skipLevel(levelNum) {
+      showToast(`⏭️ Рівень ${levelNum} пропущено.`);
+      nextLevel();
+    }
+  </script>
+</body>
+</html>
